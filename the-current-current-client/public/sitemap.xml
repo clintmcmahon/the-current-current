@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap>
+    <loc>https://theundercurrent.fm/sitemap-static.xml</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://theundercurrent.fm/api/sitemap/recap</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://theundercurrent.fm/api/sitemap/songs</loc>
+  </sitemap>
+  <sitemap>
+    <loc>https://theundercurrent.fm/api/sitemap/artists</loc>
+  </sitemap>
+</sitemapindex>

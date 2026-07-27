@@ -1,0 +1,6 @@
+@TheCurrentCurrent.Api_HostAddress = http://localhost:5090
+
+GET {{TheCurrentCurrent.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

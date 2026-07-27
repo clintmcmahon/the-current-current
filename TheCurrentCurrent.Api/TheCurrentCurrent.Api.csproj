@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0" />
+    <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.2.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ClientAppDir>../the-current-current-client</ClientAppDir>
+  </PropertyGroup>
+
+  <Target Name="BuildClientApp" BeforeTargets="Build;Publish">
+    <Exec Command="npm run build" WorkingDirectory="$(ClientAppDir)" />
+    <ItemGroup>
+      <BuiltClientFiles Include="$(ClientAppDir)/dist/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BuiltClientFiles)" DestinationFiles="@(BuiltClientFiles->'wwwroot/%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+</Project>
