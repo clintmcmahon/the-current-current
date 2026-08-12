@@ -119,6 +119,14 @@ export default function About() {
           This site is built out of curiosity, not as an official archive. Please do not take any
           of it seriously.
         </p>
+        <p className="text-slate-400 text-sm leading-relaxed">
+          And if anyone at The Current, Minnesota Public Radio, or American Public Media would
+          rather this site didn't exist, email{' '}
+          <a href="mailto:hello@theundercurrent.fm" className="text-blue-400 hover:text-blue-300">
+            hello@theundercurrent.fm
+          </a>
+          {' '}and I'll take it down. No argument needed.
+        </p>
       </div>
 
       {/* Support CTA */}

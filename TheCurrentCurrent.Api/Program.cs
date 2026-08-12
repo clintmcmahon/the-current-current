@@ -38,7 +38,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 
 builder.Services.AddHttpClient<TheCurrentApiClient>(client =>
 {
-    client.DefaultRequestHeaders.Add("User-Agent", "TheCurrentCurrent/1.0");
+    // Identify the crawler so MPR can reach us directly rather than just blocking it
+    client.DefaultRequestHeaders.Add(
+        "User-Agent",
+        "TheUndercurrent/1.0 (+https://theundercurrent.fm; hello@theundercurrent.fm)");
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 
