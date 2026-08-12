@@ -140,6 +140,23 @@ export default function About() {
         </a>
       </div>
 
+      {/* Built by */}
+      <div className="space-y-4">
+        <h2 className="text-xl font-semibold text-white">Built By</h2>
+        <p className="text-slate-400 leading-relaxed">
+          The Undercurrent is built and maintained by one person who likes radio and data a little
+          too much. Questions, corrections, feature ideas, or anything else you'd like to talk
+          about, send it over.
+        </p>
+        <a
+          href="mailto:hello@theundercurrent.fm"
+          className="inline-flex items-center gap-2 text-blue-400 hover:text-blue-300"
+        >
+          <span>✉</span>
+          <span>hello@theundercurrent.fm</span>
+        </a>
+      </div>
+
     </div>
   )
 }
