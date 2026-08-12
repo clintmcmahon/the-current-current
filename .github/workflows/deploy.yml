@@ -32,9 +32,15 @@ jobs:
         working-directory: the-current-current-client
         run: npm install
 
+      # Must finish before dotnet starts: vite empties wwwroot and renames the hashed bundle,
+      # and MSBuild globs wwwroot at evaluation time.
+      - name: Build client
+        working-directory: the-current-current-client
+        run: npm run build
+
       - name: Publish
         working-directory: TheCurrentCurrent.Api
-        run: dotnet publish TheCurrentCurrent.Api.csproj -c Release -o ./publish
+        run: dotnet publish TheCurrentCurrent.Api.csproj -c Release -o ./publish -p:SkipClientBuild=true
 
       - name: Stop service
         uses: appleboy/ssh-action@v1.0.0

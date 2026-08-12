@@ -38,6 +38,47 @@ namespace TheCurrentCurrent.Api.Migrations
                     b.ToTable("Artists");
                 });
 
+            modelBuilder.Entity("TheCurrentCurrent.Api.Data.Models.MonthlyRecapSnapshot", b =>
+                {
+                    b.Property<int>("MonthlyRecapSnapshotId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("MonthlyRecapSnapshotId"));
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsFinal")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("int");
+
+                    b.Property<int>("NewSongCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("LONGTEXT");
+
+                    b.Property<int>("TotalPlays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UniqueSongs")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.HasKey("MonthlyRecapSnapshotId");
+
+                    b.HasIndex("Year", "Month")
+                        .IsUnique();
+
+                    b.ToTable("MonthlyRecaps");
+                });
+
             modelBuilder.Entity("TheCurrentCurrent.Api.Data.Models.Play", b =>
                 {
                     b.Property<int>("PlayId")

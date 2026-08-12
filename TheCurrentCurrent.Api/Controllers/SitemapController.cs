@@ -24,10 +24,11 @@ public class SitemapController(AppDbContext db, IMemoryCache cache) : Controller
         if (cache.TryGetValue(key, out string? cachedXml))
             return Content(cachedXml!, "application/xml");
 
-        var months = await db.Plays
-            .GroupBy(p => new { p.PlayedAt.Year, p.PlayedAt.Month })
-            .Select(g => new { g.Key.Year, g.Key.Month })
-            .OrderBy(g => g.Year).ThenBy(g => g.Month)
+        // The recap snapshots are exactly the months that have a recap page to link to
+        var months = await db.MonthlyRecaps
+            .AsNoTracking()
+            .OrderBy(r => r.Year).ThenBy(r => r.Month)
+            .Select(r => new { r.Year, r.Month })
             .ToListAsync();
 
         var now = DateTime.Now;

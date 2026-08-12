@@ -45,6 +45,9 @@ builder.Services.AddHttpClient<TheCurrentApiClient>(client =>
 builder.Services.AddScoped<IngestionService>();
 builder.Services.AddHostedService<IngestionBackgroundService>();
 
+builder.Services.AddScoped<RecapService>();
+builder.Services.AddHostedService<RecapBackgroundService>();
+
 builder.Services.AddMemoryCache();
 
 builder.Services.AddCors(options =>

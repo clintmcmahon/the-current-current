@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Song> Songs => Set<Song>();
     public DbSet<Play> Plays => Set<Play>();
     public DbSet<Artist> Artists => Set<Artist>();
+    public DbSet<MonthlyRecapSnapshot> MonthlyRecaps => Set<MonthlyRecapSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -31,6 +32,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(s => s.ArtistRecord).WithMany(a => a.Songs).HasForeignKey(s => s.ArtistId).IsRequired(false);
             // Full-text search on title + artist — replaces leading-wildcard LIKE scans
             e.HasIndex(s => new { s.Title, s.Artist }).IsFullText();
+        });
+
+        modelBuilder.Entity<MonthlyRecapSnapshot>(e =>
+        {
+            e.HasIndex(r => new { r.Year, r.Month }).IsUnique();
+            e.Property(r => r.PayloadJson).HasColumnType("LONGTEXT");
         });
     }
 }

@@ -19,12 +19,17 @@
     <ClientAppDir>../the-current-current-client</ClientAppDir>
   </PropertyGroup>
 
-  <Target Name="BuildClientApp" BeforeTargets="Build;Publish">
+  <!--
+    Vite writes straight into wwwroot and empties it first, so every client build swaps the hashed
+    bundle for a new filename. MSBuild globs Content at evaluation time — before any target can
+    run — so a client build started from inside MSBuild leaves the static web asset manifest
+    pointing at the previous bundle, and Release publish then fails trying to compress a file vite
+    has already deleted. Publishing therefore builds the client first and skips this target; see
+    publish.sh and .github/workflows/deploy.yml. This target only keeps `dotnet run` and
+    `dotnet build` refreshing the client during local development.
+  -->
+  <Target Name="BuildClientApp" BeforeTargets="Build" Condition="'$(SkipClientBuild)' != 'true' AND '$(_IsPublishing)' != 'true'">
     <Exec Command="npm run build" WorkingDirectory="$(ClientAppDir)" />
-    <ItemGroup>
-      <BuiltClientFiles Include="$(ClientAppDir)/dist/**/*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(BuiltClientFiles)" DestinationFiles="@(BuiltClientFiles->'wwwroot/%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 
 </Project>

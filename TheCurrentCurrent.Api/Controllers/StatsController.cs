@@ -2,12 +2,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using TheCurrentCurrent.Api.Data;
+using TheCurrentCurrent.Api.Services;
 
 namespace TheCurrentCurrent.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class StatsController(AppDbContext db, IMemoryCache cache) : ControllerBase
+public class StatsController(AppDbContext db, IMemoryCache cache, RecapService recaps) : ControllerBase
 {
     // Past years are immutable; current year and all-time change daily.
     private static TimeSpan? CacheTtl(int? year, int days)
@@ -436,42 +437,28 @@ public class StatsController(AppDbContext db, IMemoryCache cache) : ControllerBa
         return Ok(results);
     }
 
+    // Both recap endpoints read snapshots built by RecapBackgroundService rather than
+    // aggregating the Plays table per request.
     [HttpGet("recap-index")]
     public async Task<IActionResult> RecapIndex()
     {
         const string key = "recap-index";
         if (cache.TryGetValue(key, out var cached)) return Ok(cached);
 
-        var monthStats = await db.Plays
-            .GroupBy(p => new { p.PlayedAt.Year, p.PlayedAt.Month })
-            .Select(g => new
-            {
-                g.Key.Year,
-                g.Key.Month,
-                TotalPlays = g.Count(),
-                UniqueSongs = g.Select(p => p.SongId).Distinct().Count()
-            })
-            .OrderByDescending(g => g.Year).ThenByDescending(g => g.Month)
+        var months = await db.MonthlyRecaps
+            .AsNoTracking()
+            .OrderByDescending(r => r.Year).ThenByDescending(r => r.Month)
+            .Select(r => new { r.Year, r.Month, r.TotalPlays, r.UniqueSongs, r.NewSongCount })
             .ToListAsync();
 
-        // First-ever play per song, grouped by month — gives new debuts per month
-        var firstPlays = await db.Plays
-            .GroupBy(p => p.SongId)
-            .Select(g => g.Min(p => p.PlayedAt))
-            .ToListAsync();
-
-        var newByMonth = firstPlays
-            .GroupBy(t => new { t.Year, t.Month })
-            .ToDictionary(g => (g.Key.Year, g.Key.Month), g => g.Count());
-
-        var result = monthStats.Select(m => new
+        var result = months.Select(m => new
         {
             m.Year,
             m.Month,
             MonthName = new DateTime(m.Year, m.Month, 1).ToString("MMMM"),
             m.TotalPlays,
             m.UniqueSongs,
-            NewSongCount = newByMonth.TryGetValue((m.Year, m.Month), out var n) ? n : 0
+            m.NewSongCount
         }).ToList();
 
         cache.Set(key, result, TimeSpan.FromMinutes(30));
@@ -489,120 +476,15 @@ public class StatsController(AppDbContext db, IMemoryCache cache) : ControllerBa
         var key = $"monthly-recap:{recapYear}:{recapMonth}";
         bool isPastMonth = recapYear < now.Year || (recapYear == now.Year && recapMonth < now.Month);
         var cacheTtl = isPastMonth ? TimeSpan.FromHours(24) : TimeSpan.FromMinutes(5);
-        if (cache.TryGetValue(key, out var cached)) return Ok(cached);
+        if (cache.TryGetValue(key, out string? cachedJson))
+            return Content(cachedJson!, "application/json");
 
-        var monthStart = new DateTimeOffset(recapYear, recapMonth, 1, 0, 0, 0, TimeSpan.Zero);
-        var monthEnd = monthStart.AddMonths(1);
-        var priorStart = monthStart.AddMonths(-1);
+        // Already serialized by the background generator, so it goes out as-is
+        var payload = await recaps.GetPayloadAsync(recapYear, recapMonth);
+        if (payload == null) return NotFound();
 
-        var totalPlays = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .CountAsync();
-
-        var priorMonthPlays = await db.Plays
-            .Where(p => p.PlayedAt >= priorStart && p.PlayedAt < monthStart)
-            .CountAsync();
-
-        var uniqueSongs = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .Select(p => p.SongId)
-            .Distinct()
-            .CountAsync();
-
-        var uniqueArtists = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .Select(p => p.Song.ArtistId)
-            .Where(id => id != null)
-            .Distinct()
-            .CountAsync();
-
-        var newSongCount = await db.Plays
-            .GroupBy(p => p.SongId)
-            .Select(g => g.Min(p => p.PlayedAt))
-            .Where(t => t >= monthStart && t < monthEnd)
-            .CountAsync();
-
-        var topSongs = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .GroupBy(p => p.SongId)
-            .Select(g => new { SongId = g.Key, PlayCount = g.Count() })
-            .OrderByDescending(g => g.PlayCount)
-            .Take(10)
-            .Join(db.Songs, g => g.SongId, s => s.SongId, (g, s) => new {
-                s.SongUlid, s.Title, s.Artist, s.ArtistId, s.Album, s.ArtUrl, g.PlayCount
-            })
-            .ToListAsync();
-
-        var topArtists = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .GroupBy(p => new { p.Song.Artist, p.Song.ArtistId })
-            .Select(g => new {
-                g.Key.Artist,
-                g.Key.ArtistId,
-                PlayCount = g.Count(),
-                UniqueSongs = g.Select(p => p.SongId).Distinct().Count()
-            })
-            .OrderByDescending(g => g.PlayCount)
-            .Take(10)
-            .ToListAsync();
-
-        var playsPerDay = await db.Plays
-            .Where(p => p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .GroupBy(p => new { p.PlayedAt.Year, p.PlayedAt.Month, p.PlayedAt.Day })
-            .Select(g => new { g.Key.Year, g.Key.Month, g.Key.Day, Count = g.Count() })
-            .OrderBy(g => g.Year).ThenBy(g => g.Month).ThenBy(g => g.Day)
-            .ToListAsync();
-
-        var trulyNewIds = await db.Plays
-            .GroupBy(p => p.SongId)
-            .Select(g => new { SongId = g.Key, FirstPlayed = g.Min(p => p.PlayedAt) })
-            .Where(g => g.FirstPlayed >= monthStart && g.FirstPlayed < monthEnd)
-            .Select(g => g.SongId)
-            .ToListAsync();
-
-        var newRotData = await db.Plays
-            .Where(p => trulyNewIds.Contains(p.SongId) && p.PlayedAt >= monthStart && p.PlayedAt < monthEnd)
-            .GroupBy(p => p.SongId)
-            .Select(g => new { SongId = g.Key, PlayCount = g.Count() })
-            .OrderByDescending(g => g.PlayCount)
-            .Take(5)
-            .ToListAsync();
-
-        var newRotIds = newRotData.Select(g => g.SongId).ToList();
-        var newRotSongs = await db.Songs
-            .Where(s => newRotIds.Contains(s.SongId))
-            .ToDictionaryAsync(s => s.SongId);
-
-        var newToRotation = newRotData
-            .Where(g => newRotSongs.ContainsKey(g.SongId))
-            .Select(g => new {
-                newRotSongs[g.SongId].SongUlid,
-                newRotSongs[g.SongId].Title,
-                newRotSongs[g.SongId].Artist,
-                newRotSongs[g.SongId].ArtistId,
-                newRotSongs[g.SongId].Album,
-                newRotSongs[g.SongId].ArtUrl,
-                g.PlayCount
-            })
-            .ToList();
-
-        var result = new {
-            Year = recapYear,
-            Month = recapMonth,
-            MonthName = new DateTime(recapYear, recapMonth, 1).ToString("MMMM"),
-            TotalPlays = totalPlays,
-            PriorMonthPlays = priorMonthPlays,
-            UniqueSongs = uniqueSongs,
-            UniqueArtists = uniqueArtists,
-            NewSongCount = newSongCount,
-            TopSongs = topSongs,
-            TopArtists = topArtists,
-            PlaysPerDay = playsPerDay,
-            NewToRotation = newToRotation
-        };
-
-        cache.Set(key, result, cacheTtl);
-        return Ok(result);
+        cache.Set(key, payload, cacheTtl);
+        return Content(payload, "application/json");
     }
 
     [HttpGet("catalog-by-year")]
