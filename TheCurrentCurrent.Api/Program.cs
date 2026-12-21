@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Serilog;
+using TheCurrentCurrent.Api;
 using TheCurrentCurrent.Api.Data;
 using TheCurrentCurrent.Api.Services;
 
@@ -52,6 +53,8 @@ builder.Services.AddScoped<RecapService>();
 builder.Services.AddHostedService<RecapBackgroundService>();
 
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<SlugIndex>();
+builder.Services.AddCrawlerProtection();
 
 builder.Services.AddCors(options =>
 {
@@ -75,6 +78,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.UseCrawlerProtection();
 app.UseCors();
 app.UseAuthorization();
 app.MapControllers();

@@ -2,48 +2,23 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using TheCurrentCurrent.Api.Data;
+using TheCurrentCurrent.Api.Services;
 
 namespace TheCurrentCurrent.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ArtistsController(AppDbContext db, IMemoryCache cache) : ControllerBase
+public class ArtistsController(AppDbContext db, IMemoryCache cache, SlugIndex slugs) : ControllerBase
 {
     private static string SanitizeTerm(string term) =>
         new string(term.Where(c => !"+-><()~*\"@".Contains(c)).ToArray()).Trim();
-
-    private static string Slugify(string s)
-    {
-        var normalized = s.Normalize(System.Text.NormalizationForm.FormD);
-        var sb = new System.Text.StringBuilder();
-        foreach (var c in normalized)
-            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
-                sb.Append(c);
-        return System.Text.RegularExpressions.Regex.Replace(sb.ToString().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
-    }
-
-    private async Task<string?> ResolveSlugToArtistId(string slug)
-    {
-        var cacheKey = $"artist-slug:{slug}";
-        if (cache.TryGetValue(cacheKey, out string? cached)) return cached;
-
-        var artists = await db.Songs
-            .Where(s => s.ArtistId != null)
-            .Select(s => new { s.Artist, s.ArtistId })
-            .Distinct()
-            .ToListAsync();
-
-        var match = artists.FirstOrDefault(a => Slugify(a.Artist!) == slug);
-        if (match == null) return null;
-
-        cache.Set(cacheKey, match.ArtistId, TimeSpan.FromHours(1));
-        return match.ArtistId;
-    }
 
     [HttpGet]
     public async Task<IActionResult> Search([FromQuery] string q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (string.IsNullOrWhiteSpace(q)) return BadRequest("Query required");
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
 
         var term = q.Trim();
 
@@ -78,7 +53,7 @@ public class ArtistsController(AppDbContext db, IMemoryCache cache) : Controller
     {
         if (!Guid.TryParse(artistId, out _))
         {
-            var resolved = await ResolveSlugToArtistId(artistId);
+            var resolved = await slugs.FindArtistIdAsync(artistId);
             if (resolved == null) return NotFound();
             artistId = resolved;
         }
@@ -127,7 +102,7 @@ public class ArtistsController(AppDbContext db, IMemoryCache cache) : Controller
     {
         if (!Guid.TryParse(artistId, out _))
         {
-            var resolved = await ResolveSlugToArtistId(artistId);
+            var resolved = await slugs.FindArtistIdAsync(artistId);
             if (resolved == null) return NotFound();
             artistId = resolved;
         }

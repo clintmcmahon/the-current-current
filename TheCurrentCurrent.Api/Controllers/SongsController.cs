@@ -2,30 +2,23 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using TheCurrentCurrent.Api.Data;
+using TheCurrentCurrent.Api.Services;
 
 namespace TheCurrentCurrent.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class SongsController(AppDbContext db, IMemoryCache cache) : ControllerBase
+public class SongsController(AppDbContext db, IMemoryCache cache, SlugIndex slugs) : ControllerBase
 {
     private static string ToFullTextTerm(string term) =>
         new string(term.Where(c => !"+-><()~*\"@".Contains(c)).ToArray()).Trim();
-
-    private static string Slugify(string s)
-    {
-        var normalized = s.Normalize(System.Text.NormalizationForm.FormD);
-        var sb = new System.Text.StringBuilder();
-        foreach (var c in normalized)
-            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
-                sb.Append(c);
-        return System.Text.RegularExpressions.Regex.Replace(sb.ToString().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
-    }
 
     [HttpGet("search")]
     public async Task<IActionResult> Search([FromQuery] string q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (string.IsNullOrWhiteSpace(q)) return BadRequest("Query required");
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
 
         var term = q.Trim();
 
@@ -57,22 +50,10 @@ public class SongsController(AppDbContext db, IMemoryCache cache) : ControllerBa
     [HttpGet("slug/{artistSlug}/{titleSlug}")]
     public async Task<IActionResult> GetSongBySlug(string artistSlug, string titleSlug)
     {
-        var cacheKey = $"song-slug:{artistSlug}:{titleSlug}";
-        if (!cache.TryGetValue(cacheKey, out string? songUlid))
-        {
-            var all = await db.Songs
-                .Select(s => new { s.SongUlid, s.Title, s.Artist })
-                .ToListAsync();
+        var songUlid = await slugs.FindSongUlidAsync(artistSlug, titleSlug);
+        if (songUlid == null) return NotFound();
 
-            var match = all.FirstOrDefault(s =>
-                Slugify(s.Artist) == artistSlug && Slugify(s.Title) == titleSlug);
-
-            if (match == null) return NotFound();
-            songUlid = match.SongUlid;
-            cache.Set(cacheKey, songUlid, TimeSpan.FromHours(1));
-        }
-
-        return await GetSong(songUlid!);
+        return await GetSong(songUlid);
     }
 
     [HttpGet("{songUlid}")]
@@ -128,6 +109,9 @@ public class SongsController(AppDbContext db, IMemoryCache cache) : ControllerBa
     [HttpGet("{songUlid}/plays")]
     public async Task<IActionResult> GetPlays(string songUlid, [FromQuery] int page = 1, [FromQuery] int pageSize = 50)
     {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
         var songId = await db.Songs.Where(s => s.SongUlid == songUlid).Select(s => (int?)s.SongId).FirstOrDefaultAsync();
         if (songId is null) return NotFound();
 
