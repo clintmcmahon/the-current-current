@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using TheCurrentCurrent.Api.Data;
 using TheCurrentCurrent.Api.Services;
 
@@ -8,7 +7,7 @@ namespace TheCurrentCurrent.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ArtistsController(AppDbContext db, IMemoryCache cache, SlugIndex slugs) : ControllerBase
+public class ArtistsController(AppDbContext db, SlugIndex slugs, AnnualRankIndex ranks) : ControllerBase
 {
     private static string SanitizeTerm(string term) =>
         new string(term.Where(c => !"+-><()~*\"@".Contains(c)).ToArray()).Trim();
@@ -107,32 +106,8 @@ public class ArtistsController(AppDbContext db, IMemoryCache cache, SlugIndex sl
             artistId = resolved;
         }
 
-        var key = $"artist-annual-rank:{artistId}";
-        if (cache.TryGetValue(key, out var cached)) return Ok(cached);
-
-        var exists = await db.Songs.AnyAsync(s => s.ArtistId == artistId);
-        if (!exists) return NotFound();
-
-        var rows = await db.Database.SqlQuery<AnnualRankRow>($"""
-            WITH yearly AS (
-                SELECT s.ArtistId, YEAR(p.PlayedAt) AS Year, COUNT(*) AS Plays
-                FROM Plays p
-                INNER JOIN Songs s ON p.SongId = s.SongId
-                WHERE s.ArtistId IS NOT NULL
-                GROUP BY s.ArtistId, YEAR(p.PlayedAt)
-            ),
-            ranked AS (
-                SELECT ArtistId, Year, Plays,
-                       CAST(RANK() OVER (PARTITION BY Year ORDER BY Plays DESC) AS SIGNED) AS Rank
-                FROM yearly
-            )
-            SELECT Year, Plays, Rank
-            FROM ranked
-            WHERE ArtistId = {artistId}
-            ORDER BY Year
-            """).ToListAsync();
-
-        cache.Set(key, rows, TimeSpan.FromHours(1));
+        var rows = await ranks.ForArtistAsync(artistId);
+        if (rows.Count == 0) return NotFound();
         return Ok(rows);
     }
 }

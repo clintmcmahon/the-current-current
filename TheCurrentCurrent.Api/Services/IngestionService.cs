@@ -9,7 +9,7 @@ public class IngestionService(
     AppDbContext db,
     ILogger<IngestionService> logger)
 {
-    private static readonly DateOnly LaunchDate = new(2005, 12, 22);
+    public static readonly DateOnly LaunchDate = new(2005, 12, 22);
 
     private static readonly TimeZoneInfo CentralTime =
         TimeZoneInfo.FindSystemTimeZoneById(
