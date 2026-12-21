@@ -54,6 +54,7 @@ builder.Services.AddHostedService<RecapBackgroundService>();
 
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<SlugIndex>();
+builder.Services.AddSingleton<AnnualRankIndex>();
 builder.Services.AddCrawlerProtection();
 
 builder.Services.AddCors(options =>
